@@ -1,0 +1,28 @@
+name: Review compatible dependency security fixes
+on:
+  push:
+    branches:
+      - 'security/compatible-deps-*'
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build && npm test
+      - name: Audit residual vulnerabilities
+        if: always()
+        run: npm audit --audit-level=high --ignore-scripts --registry=https://registry.npmjs.org
