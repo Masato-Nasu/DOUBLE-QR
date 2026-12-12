@@ -10,7 +10,20 @@ async function transform(bytes,codec){
  const supported=codec==='compress'?'CompressionStream':'DecompressionStream';
  if(typeof globalThis[supported]!=='function')throw Error('このブラウザは圧縮したQRに対応していません。最新のSafariまたはChromeで開いてください。');
  const stream=new Blob([bytes]).stream().pipeThrough(new globalThis[supported]('deflate'));
- return new Uint8Array(await new Response(stream).arrayBuffer());
+ if(codec==='compress')return new Uint8Array(await new Response(stream).arrayBuffer());
+ const reader=stream.getReader(),chunks=[];let total=0;
+ try {
+  for(;;){
+   const {done,value}=await reader.read();
+   if(done)break;
+   if(value.length>MAX_ORIGINAL_BYTES-total){
+    await reader.cancel().catch(()=>{});
+    throw Error('展開後の文章が上限を超えました。');
+   }
+   chunks.push(value);total+=value.length;
+  }
+ }finally{reader.releaseLock();}
+ return concat(...chunks);
 }
 
 export async function prepareHidden(hidden,tryCompression=false){
@@ -34,5 +47,6 @@ export async function unpackHidden(body){
   if(restored.length>MAX_ORIGINAL_BYTES)throw Error('展開後の文章が上限を超えました。');
   return decoder.decode(restored);
  }
+ if(body.length>MAX_ORIGINAL_BYTES)throw Error('裏の文章が上限を超えました。');
  return decoder.decode(body);
 }
